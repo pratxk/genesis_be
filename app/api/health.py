@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from ..db import postgres, qdrant
+
 router = APIRouter(tags=["health"])
 
 
@@ -14,3 +16,9 @@ router = APIRouter(tags=["health"])
 def health() -> dict:
     """Liveness probe — returns 200 once the app has started."""
     return {"status": "ok"}
+
+
+@router.get("/health/deps")
+def health_deps() -> dict:
+    """Readiness probe for external dependencies (graceful, never 500s)."""
+    return {"qdrant": qdrant.ping(), "postgres": postgres.ping()}
