@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("genesis")
+mcp = FastMCP("genesis", streamable_http_path="/")
 
 
 @mcp.tool()

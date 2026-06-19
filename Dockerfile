@@ -16,7 +16,7 @@ WORKDIR /app
 # 1) Deps first (cached layer). uv.lock is optional (the * glob tolerates absence).
 COPY pyproject.toml uv.lock* ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --no-dev
+    uv sync --no-dev --frozen
 
 # 2) App code (changes here don't bust the deps layer above).
 COPY app ./app

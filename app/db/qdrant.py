@@ -12,7 +12,7 @@ def ping() -> dict:
     try:
         from qdrant_client import QdrantClient
 
-        client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None)
+        client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None, check_compatibility=False)
         client.get_collections()
         return {"configured": True, "ok": True, "detail": "reachable"}
     except Exception as exc:  # noqa: BLE001
