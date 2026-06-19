@@ -1,0 +1,24 @@
+# Local dev only. In production: app -> HF Spaces, Qdrant -> Qdrant Cloud,
+# Postgres -> Supabase. This compose spins up a local Qdrant for offline dev.
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      - QDRANT_URL=http://qdrant:6333
+      - PORT=7860
+    ports:
+      - "7860:7860"
+    depends_on:
+      - qdrant
+
+volumes:
+  qdrant_data:
