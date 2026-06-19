@@ -1,0 +1,29 @@
+[project]
+name = "genesis-be"
+version = "0.1.0"
+description = "Genesis — a generative micro-world engine (backend)"
+requires-python = ">=3.12"
+
+# Runtime deps — slim: NO torch / transformers. Embeddings/rerank run remotely on NIM.
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2",
+    "pydantic-settings>=2",
+    # agent + tools
+    "langgraph>=0.2",
+    "langchain-core>=0.3",
+    "litellm>=1.0",          # gateway over NIM (primary) + OpenRouter (fallback)
+    "mcp>=1.0",              # official MCP SDK (ships FastMCP)
+    # retrieval / data
+    "qdrant-client>=1.7",    # per-NPC memory: dense + sparse (BM25) + server-side RRF
+    "psycopg[binary]>=3.1",  # direct SQL to Supabase Postgres
+    "rank-bm25>=0.2",        # lightweight pure-python sparse
+    "httpx>=0.27",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.uv]
+package = false
