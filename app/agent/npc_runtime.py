@@ -12,6 +12,7 @@ Never raises; the fallback path guarantees a reply even with an empty ``.env``.
 from __future__ import annotations
 
 from app.core.config import get_settings  # imported at module level for patching
+from app.agent.npc_llm import llm_decide
 from app.rag import memory
 from app.schemas.world import NPC, World
 
@@ -78,88 +79,11 @@ def _decide(
 
     if has_nim or has_openrouter:
         try:
-            return _llm_decide(npc, message, memory_snippets, cfg)
+            return llm_decide(npc, message, memory_snippets, cfg)
         except Exception:
             pass
 
     return _fallback_decide(npc, message)
-
-
-def _build_system_prompt(npc: NPC, memory_snippets: list[str]) -> str:
-    """Build the system prompt from the NPC persona and past memory.
-
-    Args:
-        npc:             The NPC providing persona/role context.
-        memory_snippets: Past conversation snippets to include.
-
-    Returns:
-        System prompt string for the LLM.
-    """
-    memory_block = (
-        "\n".join(memory_snippets)
-        if memory_snippets
-        else "(no prior conversation)"
-    )
-    return (
-        f"You are {npc.name}, a {npc.role}.\n"
-        f"Persona: {npc.persona}\n\n"
-        f"Recent conversation memory:\n{memory_block}\n\n"
-        "Reply in character. Be concise (1-3 sentences). "
-        'Respond with JSON: {"reply": "...", "thought": "..."}'
-    )
-
-
-def _llm_decide(
-    npc: NPC,
-    message: str,
-    memory_snippets: list[str],
-    cfg: object,
-) -> tuple[str, str | None, str]:
-    """Attempt an LLM reply via NIM or OpenRouter.
-
-    Args:
-        npc:             The NPC being addressed.
-        message:         Player's input text.
-        memory_snippets: Retrieved memory context.
-        cfg:             Application settings with API keys.
-
-    Returns:
-        Tuple of (reply, thought, model_id).
-
-    Raises:
-        Exception: Propagated on API or parse failure so caller can fall back.
-    """
-    import json
-    from openai import OpenAI
-
-    if cfg.nim_api_key:
-        client = OpenAI(api_key=cfg.nim_api_key, base_url=cfg.nim_base_url)
-        model_id = cfg.strong_model
-    else:
-        client = OpenAI(
-            api_key=cfg.openrouter_api_key,
-            base_url="https://openrouter.ai/api/v1",
-        )
-        model_id = cfg.openrouter_llm_model
-
-    system = _build_system_prompt(npc, memory_snippets)
-    response = client.chat.completions.create(
-        model=model_id,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": message},
-        ],
-        max_tokens=256,
-        temperature=0.7,
-    )
-    raw = response.choices[0].message.content or ""
-
-    parsed = json.loads(raw)
-    return (
-        str(parsed.get("reply", "")),
-        parsed.get("thought") or None,
-        model_id,
-    )
 
 
 def _fallback_decide(
