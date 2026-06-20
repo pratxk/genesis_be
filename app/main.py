@@ -1,15 +1,15 @@
 """FastAPI application assembly.
 
 Wiring only — logic lives in the packages:
-  - api/         HTTP routers (health now; world-build + play later)
-  - agent/       World Director graph + NPC runtime + LLM gateway + SSE events
-  - gen/         level / art / audio / vision generators
-  - rag/         per-NPC hybrid memory (dense + BM25 -> RRF -> rerank)
+  - api/         HTTP routers (health, worlds)
+  - agent/       World Director graph + NPC runtime + LLM gateway
+  - gen/         Level / art / audio / vision generators
+  - rag/         Per-NPC hybrid memory (dense + BM25 → RRF → rerank)
   - db/          Postgres + Qdrant
   - mcp_server/  FastMCP tools, mounted at /mcp
-  - core/        settings, SSE headers
+  - core/        Settings, SSE headers
 
-Run: `uvicorn app.main:app --port 7860`
+Run: ``uvicorn app.main:app --port 7860``
 """
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ from .api.health import router as health_router
 from .api.worlds import router as worlds_router
 from .mcp_server.server import mcp
 
-# Build the MCP ASGI app once. This lazily creates the session manager, which
-# must be running (see lifespan) for the mounted /mcp endpoint to serve requests.
+# Build the MCP ASGI app once.  The session manager is lazily created here and
+# must be running (see lifespan) before /mcp can serve requests.
 mcp_app = mcp.streamable_http_app()
 
 
@@ -31,9 +31,9 @@ mcp_app = mcp.streamable_http_app()
 async def lifespan(app: FastAPI):
     """Run the MCP StreamableHTTP session manager for the app's lifetime.
 
-    Starlette does not propagate a mounted sub-app's lifespan, so we start the
-    session manager's task group here; without it, /mcp requests fail with
-    'Task group is not initialized'.
+    Starlette does not propagate a mounted sub-app's lifespan, so the session
+    manager's task group is started here.  Without it, /mcp requests fail with
+    ``'Task group is not initialized'``.
     """
     async with mcp.session_manager.run():
         yield
@@ -48,8 +48,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount the Genesis MCP server at exactly /mcp. The FastMCP app serves at its
-# internal root ("/", set via streamable_http_path), so the external URL is /mcp.
+# Mount the Genesis MCP server at /mcp.  The FastMCP app serves at its internal
+# root ("/", set via streamable_http_path), so the external URL is /mcp.
 app.mount("/mcp", mcp_app)
 
 app.include_router(health_router)
