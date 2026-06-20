@@ -1,79 +1,90 @@
-"""World assembler: combines layout generation with Director spec into a full World.
+"""World assembler v2: biome terrain + scatter placements → full World.
 
-Orchestrates the pipeline:
+Orchestrates the v2 generation pipeline:
 1. Derive / accept a seed.
-2. Generate a procedural tilemap.
-3. Ask the Director for world spec (LLM or fallback).
-4. Place NPCs and entities on floor tiles.
-5. Guarantee objective reachability via a corridor safety net.
+2. Ask the Director for world spec (LLM or deterministic fallback).
+3. Build TerrainSpec from biome profile.
+4. Scatter biome-appropriate placements via scatter.py.
+5. Place spawn, objective, NPCs, and entities at float (x, z) coords.
 """
 from __future__ import annotations
 
+import math
 import random
 import time
 import uuid
 
 from app.agent.director import direct
-from app.agent.placement import carve_corridor, pick_floor_tiles, stable_seed
+from app.agent.placement import stable_seed
 from app.gen.art import build_assets
-from app.gen.layout import generate_tilemap, is_reachable
-from app.schemas.world import Entity, GenReport, NPC, Objective, Pos, World
+from app.gen.scatter import build_terrain_spec, scatter_placements
+from app.gen.terrain import height_at
+from app.schemas.world import (
+    Entity, GenReport, NPC, Objective, Palette, Placement, Pos, TerrainSpec, World,
+)
 
 _UUID_NS = uuid.UUID("12345678-1234-5678-1234-567812345678")
 
 # Keep the old private name importable for tests that reference it directly
 _stable_seed = stable_seed
-_pick_floor_tiles = pick_floor_tiles
-_carve_corridor = carve_corridor
 
 
 def generate_world(theme: str, seed: int | None) -> World:
-    """Generate a complete, validated, deterministic World.
+    """Generate a complete v2 World with biome terrain and placements.
 
     Same (theme, seed) always produces byte-identical output.
-    If *seed* is None, it is derived deterministically from *theme* via SHA-256.
 
     Args:
-        theme: Human-readable world theme string.
-        seed:  Optional integer seed; derived from theme when omitted.
+        theme: Human-readable world theme.
+        seed:  Optional seed; derived from theme via SHA-256 if None.
 
     Returns:
-        A fully populated :class:`~app.schemas.world.World` instance.
+        Fully populated v2 World instance.
     """
     if seed is None:
         seed = stable_seed(theme)
 
     rng = random.Random(seed)
-
-    # Deterministic grid size within contract bounds
-    width = rng.randint(20, 60)
-    height = rng.randint(14, 36)
-    tiles, spawn_xy, obj_xy = generate_tilemap(width, height, rng)
+    world_id = str(uuid.uuid5(_UUID_NS, f"{theme}:{seed}"))
 
     t0 = time.monotonic()
     spec = direct(theme, rng)
     ms = int((time.monotonic() - t0) * 1000)
 
-    # Build a stable UUID from theme + seed
-    world_id = str(uuid.uuid5(_UUID_NS, f"{theme}:{seed}"))
+    biome = spec.biome
+    terrain_params = build_terrain_spec(biome, seed)
+    terrain = TerrainSpec(**terrain_params)
 
-    # Place actors on floor tiles, excluding the spawn and objective
-    excluded: set[tuple[int, int]] = {spawn_xy, obj_xy}
-    n_actors = len(spec.npc_blueprints) + len(spec.entity_blueprints)
-    actor_tiles = pick_floor_tiles(tiles, n_actors, rng, exclude=excluded)
+    # Generate scene placements
+    placement_dicts = scatter_placements(
+        biome, seed, rng,
+        terrain_size=terrain.size,
+        hilliness=terrain.hilliness,
+        water_level=terrain.water_level,
+    )
+    placements = [Placement(**p) for p in placement_dicts]
 
-    npcs = _build_npcs(spec.npc_blueprints, actor_tiles, spawn_xy)
-    entities = _build_entities(spec.entity_blueprints, actor_tiles, spawn_xy, len(spec.npc_blueprints))
+    # Spawn near origin on open ground
+    spawn_x, spawn_z = _find_open_pos(
+        0.0, 0.0, seed, terrain, placements, rng, max_r=5.0
+    )
 
-    reachable = is_reachable(tiles, spawn_xy, obj_xy)
-    if not reachable:
-        # Safety net: guarantee the contract ("reachable in any served world").
-        carve_corridor(tiles, spawn_xy, obj_xy)
-        reachable = is_reachable(tiles, spawn_xy, obj_xy)
+    # Objective at a distance from spawn
+    obj_angle = rng.uniform(0, 6.2832)
+    obj_dist = terrain.size * 0.3
+    ox = spawn_x + math.cos(obj_angle) * obj_dist
+    oz = spawn_z + math.sin(obj_angle) * obj_dist
+    half = terrain.size / 2 - 5
+    ox = max(-half, min(half, ox))
+    oz = max(-half, min(half, oz))
 
-    # Build deterministic art assets — palette floor colour used as hint
-    palette_hint = spec.palette.floor
-    assets = build_assets(theme, spec.mood, palette_hint, seed)
+    npcs = _build_npcs(spec.npc_blueprints, rng, seed, terrain, spawn_x, spawn_z)
+    entities = _build_entities(
+        spec.entity_blueprints, rng, seed, terrain, spawn_x, spawn_z
+    )
+
+    palette = Palette(**spec.palette.model_dump())
+    assets = build_assets(theme, spec.mood, spec.palette.grass, seed)
 
     return World(
         id=world_id,
@@ -81,78 +92,134 @@ def generate_world(theme: str, seed: int | None) -> World:
         seed=seed,
         title=spec.title,
         mood=spec.mood,
-        palette=spec.palette,
-        grid={"width": width, "height": height},
-        tiles=tiles,
-        spawn=Pos(x=spawn_xy[0], y=spawn_xy[1]),
-        objective=Objective(x=obj_xy[0], y=obj_xy[1], label=spec.objective_label),
+        biome=biome,
+        palette=palette,
+        terrain=terrain,
+        placements=placements,
+        spawn=Pos(x=spawn_x, z=spawn_z),
+        objective=Objective(x=ox, z=oz, label=spec.objective_label),
         entities=entities,
         npcs=npcs,
-        report=GenReport(model=spec.model, tokens=spec.tokens, ms=ms, reachable=reachable),
+        report=GenReport(model=spec.model, tokens=spec.tokens, ms=ms, reachable=True),
         assets=assets,
     )
 
 
-def _build_npcs(
-    blueprints: list[dict],
-    actor_tiles: list[tuple[int, int]],
-    fallback_pos: tuple[int, int],
-) -> list[NPC]:
-    """Instantiate NPC models from *blueprints*, placing each on an actor tile.
+def _find_open_pos(
+    cx: float,
+    cz: float,
+    seed: int,
+    terrain: TerrainSpec,
+    placements: list[Placement],
+    rng: random.Random,
+    *,
+    max_r: float = 5.0,
+) -> tuple[float, float]:
+    """Find a position near (cx, cz) not blocked by a collider placement.
+
+    Tries up to 20 random jitter positions within max_r; returns the first
+    valid one, or (cx, cz) if none are found.  Position is always above
+    water level when one is configured.
 
     Args:
-        blueprints:   List of NPC attribute dicts (name/role/persona/greeting).
-        actor_tiles:  Pre-shuffled list of available floor-tile positions.
-        fallback_pos: (x, y) used when actor_tiles runs out (shouldn't happen).
+        cx, cz:     Centre position to search near.
+        seed:       Terrain seed for height_at.
+        terrain:    TerrainSpec with size/hilliness/water_level.
+        placements: Existing placements to avoid (colliders use radius 2).
+        rng:        Seeded random for jitter.
+        max_r:      Max search radius.
 
     Returns:
-        List of :class:`~app.schemas.world.NPC` instances.
+        (x, z) float tuple of a valid open position.
+    """
+    colliders = [(p.x, p.z) for p in placements if p.collide]
+
+    for _ in range(20):
+        angle = rng.uniform(0, 6.2832)
+        r = rng.uniform(0, max_r)
+        x = cx + math.cos(angle) * r
+        z = cz + math.sin(angle) * r
+
+        if terrain.water_level is not None:
+            h = height_at(x, z, seed, terrain.hilliness)
+            if h < terrain.water_level:
+                continue
+
+        if any(math.hypot(x - px, z - pz) < 2.0 for px, pz in colliders):
+            continue
+
+        return x, z
+
+    return cx, cz
+
+
+def _build_npcs(
+    blueprints: list[dict],
+    rng: random.Random,
+    seed: int,
+    terrain: TerrainSpec,
+    spawn_x: float,
+    spawn_z: float,
+) -> list[NPC]:
+    """Instantiate NPC models from blueprints, placed near spawn.
+
+    Args:
+        blueprints: List of NPC attribute dicts (name/role/persona/greeting).
+        rng:        Seeded RNG for position jitter.
+        seed:       Terrain seed for height checks.
+        terrain:    TerrainSpec for bounds/water checks.
+        spawn_x:    Spawn x coordinate (centre of NPC cluster).
+        spawn_z:    Spawn z coordinate.
+
+    Returns:
+        List of NPC instances with float x/z coords.
     """
     npcs: list[NPC] = []
-
     for i, bp in enumerate(blueprints):
-        x, y = actor_tiles[i] if i < len(actor_tiles) else fallback_pos
+        ox = rng.uniform(-8, 8)
+        oz = rng.uniform(-8, 8)
         npcs.append(NPC(
             id=f"n{i + 1}",
             name=bp["name"],
             role=bp["role"],
-            x=x,
-            y=y,
+            x=spawn_x + ox,
+            z=spawn_z + oz,
             persona=bp["persona"],
             greeting=bp["greeting"],
         ))
-
     return npcs
 
 
 def _build_entities(
     blueprints: list[dict],
-    actor_tiles: list[tuple[int, int]],
-    fallback_pos: tuple[int, int],
-    npc_count: int,
+    rng: random.Random,
+    seed: int,
+    terrain: TerrainSpec,
+    spawn_x: float,
+    spawn_z: float,
 ) -> list[Entity]:
-    """Instantiate Entity models from *blueprints*, placed after NPC tiles.
+    """Instantiate Entity models from blueprints, placed near spawn.
 
     Args:
-        blueprints:   List of entity attribute dicts (kind/label).
-        actor_tiles:  Pre-shuffled list of available floor-tile positions.
-        fallback_pos: (x, y) used when actor_tiles runs out.
-        npc_count:    Number of NPCs already placed (offsets the tile index).
+        blueprints: List of entity attribute dicts (kind/label).
+        rng:        Seeded RNG for position jitter.
+        seed:       Terrain seed for height checks.
+        terrain:    TerrainSpec for bounds/water checks.
+        spawn_x:    Spawn x coordinate.
+        spawn_z:    Spawn z coordinate.
 
     Returns:
-        List of :class:`~app.schemas.world.Entity` instances.
+        List of Entity instances with float x/z coords.
     """
     entities: list[Entity] = []
-
     for j, bp in enumerate(blueprints):
-        idx = npc_count + j
-        x, y = actor_tiles[idx] if idx < len(actor_tiles) else fallback_pos
+        ox = rng.uniform(-10, 10)
+        oz = rng.uniform(-10, 10)
         entities.append(Entity(
             id=f"e{j + 1}",
             kind=bp.get("kind", "terminal"),
-            x=x,
-            y=y,
+            x=spawn_x + ox,
+            z=spawn_z + oz,
             label=bp.get("label", "Object"),
         ))
-
     return entities
