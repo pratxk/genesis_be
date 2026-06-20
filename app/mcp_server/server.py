@@ -11,6 +11,7 @@ import random
 from mcp.server.fastmcp import FastMCP
 
 from app.agent.worldgen import generate_world
+from app.gen.art import build_assets
 from app.gen.layout import generate_tilemap, is_reachable
 
 mcp = FastMCP("genesis", streamable_http_path="/")
@@ -38,6 +39,30 @@ def generate_world_spec(theme: str, seed: int | None = None) -> dict:
         Serialised :class:`~app.schemas.world.World` as a plain dict.
     """
     return generate_world(theme, seed).model_dump()
+
+
+@mcp.tool()
+def generate_art(
+    theme: str,
+    seed: int = 0,
+    mood: str = "mysterious",
+    palette: str = "#1b2733",
+) -> dict:
+    """Generate a Pollinations asset manifest for *theme* and return it as a dict.
+
+    Builds deterministic image URLs for floor, wall, player, NPC, and background
+    assets without making any network requests.
+
+    Args:
+        theme:   Human-readable world theme string.
+        seed:    Integer seed for deterministic image generation (default 0).
+        mood:    Emotional tone for the art style (default "mysterious").
+        palette: Colour hint as a hex string or comma-separated hex list.
+
+    Returns:
+        Serialised :class:`~app.schemas.world.Assets` as a plain dict.
+    """
+    return build_assets(theme, mood, palette, seed).model_dump()
 
 
 @mcp.tool()
