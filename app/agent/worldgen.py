@@ -17,6 +17,19 @@ def _stable_seed(theme: str) -> int:
     return int.from_bytes(hashlib.sha256(theme.encode()).digest()[:4], "big")
 
 
+def _carve_corridor(tiles: list[list[int]], a: tuple[int, int], b: tuple[int, int]) -> None:
+    """Carve a straight L-corridor of floor tiles between a and b (deterministic, no rng).
+
+    Used as a reachability safety net so a served world is never soft-locked,
+    while preserving byte-identical output for a given (theme, seed).
+    """
+    (ax, ay), (bx, by) = a, b
+    for x in range(min(ax, bx), max(ax, bx) + 1):
+        tiles[ay][x] = 0
+    for y in range(min(ay, by), max(ay, by) + 1):
+        tiles[y][bx] = 0
+
+
 def _pick_floor_tiles(
     tiles: list[list[int]],
     count: int,
@@ -97,6 +110,10 @@ def generate_world(theme: str, seed: int | None) -> World:
         ))
 
     reachable = is_reachable(tiles, spawn_xy, obj_xy)
+    if not reachable:
+        # Safety net: guarantee the contract ("reachable in any served world").
+        _carve_corridor(tiles, spawn_xy, obj_xy)
+        reachable = is_reachable(tiles, spawn_xy, obj_xy)
 
     return World(
         id=world_id,

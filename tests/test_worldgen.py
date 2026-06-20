@@ -55,3 +55,23 @@ def test_seedless_is_stable_per_theme(monkeypatch):
     a = generate_world("haunted candy forest", None)
     b = generate_world("haunted candy forest", None)
     assert a.seed == b.seed and a.tiles == b.tiles
+
+
+def test_generate_world_always_reachable_across_seeds(monkeypatch):
+    monkeypatch.setattr("app.agent.director.get_settings", lambda: _NoKeys())
+    for s in range(25):
+        w = generate_world("tiny maze test", s)
+        assert w.report.reachable is True
+        assert w.tiles[w.objective.y][w.objective.x] == 0
+
+
+def test_carve_corridor_connects_two_floor_cells():
+    from app.agent.worldgen import _carve_corridor
+    from app.gen.layout import is_reachable
+
+    tiles = [[1, 1, 1, 1, 1] for _ in range(5)]
+    tiles[1][1] = 0
+    tiles[3][3] = 0
+    assert not is_reachable(tiles, (1, 1), (3, 3))
+    _carve_corridor(tiles, (1, 1), (3, 3))
+    assert is_reachable(tiles, (1, 1), (3, 3))
