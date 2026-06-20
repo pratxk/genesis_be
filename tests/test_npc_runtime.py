@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 import app.rag.memory as memory_mod
-from app.schemas.world import NPC, World, Palette, Grid, Pos, Objective, GenReport
+from app.schemas.world import NPC, World, Palette, TerrainSpec, Pos, Objective, GenReport
 
 
 class _NoKeys:
@@ -43,14 +43,16 @@ def _make_world(npc: NPC) -> World:
         seed=1,
         title="Test World",
         mood="eerie",
+        biome="ruins",
         palette=Palette(
-            floor="#111", wall="#222", accent="#333",
-            player="#444", objective="#555", npc="#666", entity="#777",
+            grass="#111", terrain="#222", rock="#333", water="#444",
+            sky="#555", accent="#666", player="#777", npc="#888",
+            objective="#999",
         ),
-        grid=Grid(width=10, height=10),
-        tiles=[[0] * 10 for _ in range(10)],
-        spawn=Pos(x=0, y=0),
-        objective=Objective(x=9, y=9, label="exit"),
+        terrain=TerrainSpec(size=80, hilliness=0.3, water_level=None, seed=1),
+        placements=[],
+        spawn=Pos(x=0.0, z=0.0),
+        objective=Objective(x=9.0, z=9.0, label="exit"),
         entities=[],
         npcs=[npc],
         report=GenReport(model="fallback"),
@@ -64,8 +66,8 @@ def npc():
         id="n1",
         name="Atlas",
         role="guardian",
-        x=3,
-        y=3,
+        x=3.0,
+        z=3.0,
         persona="A stoic guardian who speaks in riddles.",
         greeting="Halt. State your purpose.",
     )
