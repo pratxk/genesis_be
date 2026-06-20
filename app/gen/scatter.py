@@ -5,13 +5,11 @@ Provides deterministic procedural placement of scene objects at continuous
 """
 from __future__ import annotations
 
+import math
 import random
 
 from app.gen.terrain import height_at
-
-# ---------------------------------------------------------------------------
-# Biome terrain parameters
-# ---------------------------------------------------------------------------
+from app.schemas.world import Entity, NPC, TerrainSpec, Placement
 
 BIOME_TERRAIN: dict[str, dict] = {
     "forest":  {"size": 80, "hilliness": 0.5,  "water_level": -0.5},
@@ -23,18 +21,10 @@ BIOME_TERRAIN: dict[str, dict] = {
     "desert":  {"size": 90, "hilliness": 0.1,  "water_level": None},
 }
 
-# ---------------------------------------------------------------------------
-# Collider set and scale ranges
-# ---------------------------------------------------------------------------
-
 _COLLIDERS: frozenset[str] = frozenset(
     {"pine", "tree", "rock", "house", "cottage", "ruin_pillar", "fence", "landmark"}
 )
 _LARGE_KINDS: frozenset[str] = frozenset({"landmark", "house", "cottage"})
-
-# ---------------------------------------------------------------------------
-# Biome scatter profiles: list of (kind, min_count, max_count)
-# ---------------------------------------------------------------------------
 
 _BIOME_PROFILES: dict[str, list[tuple[str, int, int]]] = {
     "forest":  [
@@ -53,20 +43,8 @@ _BIOME_PROFILES: dict[str, list[tuple[str, int, int]]] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Public helpers
-# ---------------------------------------------------------------------------
-
 def build_terrain_spec(biome: str, seed: int) -> dict:
-    """Return TerrainSpec kwargs dict for the given biome.
-
-    Args:
-        biome: Biome name (must be a key in BIOME_TERRAIN; defaults to forest).
-        seed:  World seed used as the terrain noise seed.
-
-    Returns:
-        Dict with keys: size, hilliness, water_level, seed.
-    """
+    """Return TerrainSpec kwargs dict for the given biome (defaults to forest)."""
     params = BIOME_TERRAIN.get(biome, BIOME_TERRAIN["forest"])
     return {**params, "seed": seed}
 
@@ -80,22 +58,10 @@ def scatter_placements(
     hilliness: float,
     water_level: float | None,
 ) -> list[dict]:
-    """Generate deterministic biome-appropriate placements.
+    """Generate deterministic biome-appropriate placements at continuous (x, z) coords.
 
-    Places objects at continuous (x, z) coords within
-    [-terrain_size/2 + 5, terrain_size/2 - 5].  Skips positions whose
-    terrain height is below *water_level* (when set).
-
-    Args:
-        biome:        Biome name (forest/meadow/town/ruins/islands/caves/desert).
-        seed:         World seed for terrain height lookup.
-        rng:          Seeded random for position generation.
-        terrain_size: World extent in world units.
-        hilliness:    Terrain hilliness parameter.
-        water_level:  Y level of water plane, or None for no water.
-
-    Returns:
-        List of placement dicts with keys: id, kind, x, z, scale, rot_y, collide.
+    Skips positions whose terrain height is below water_level (when set).
+    Returns list of dicts with keys: id, kind, x, z, scale, rot_y, collide.
     """
     profile = _BIOME_PROFILES.get(biome, _BIOME_PROFILES["forest"])
     half = terrain_size / 2 - 5  # inset boundary
@@ -126,16 +92,87 @@ def scatter_placements(
             )
             rot_y = rng.uniform(0, 6.2832)
 
-            placements.append({
-                "id": f"p{idx}",
-                "kind": kind,
-                "x": x,
-                "z": z,
-                "scale": scale,
-                "rot_y": rot_y,
-                "collide": collide,
-            })
+            placements.append({"id": f"p{idx}", "kind": kind, "x": x, "z": z,
+                               "scale": scale, "rot_y": rot_y, "collide": collide})
             idx += 1
             placed += 1
 
     return placements
+
+
+def find_open_pos(
+    cx: float,
+    cz: float,
+    seed: int,
+    terrain: TerrainSpec,
+    placements: list[Placement],
+    rng: random.Random,
+    *,
+    max_r: float = 5.0,
+) -> tuple[float, float]:
+    """Find a position near (cx, cz) not blocked by a collider placement.
+
+    Tries up to 20 random jitter positions within max_r; returns the first
+    valid one, or (cx, cz) if none found. Position is always above water level.
+    """
+    colliders = [(p.x, p.z) for p in placements if p.collide]
+
+    for _ in range(20):
+        angle = rng.uniform(0, 6.2832)
+        r = rng.uniform(0, max_r)
+        x = cx + math.cos(angle) * r
+        z = cz + math.sin(angle) * r
+
+        if terrain.water_level is not None:
+            h = height_at(x, z, seed, terrain.hilliness)
+            if h < terrain.water_level:
+                continue
+
+        if any(math.hypot(x - px, z - pz) < 2.0 for px, pz in colliders):
+            continue
+
+        return x, z
+
+    return cx, cz
+
+
+def build_npcs(
+    blueprints: list[dict],
+    rng: random.Random,
+    seed: int,
+    terrain: TerrainSpec,
+    spawn_x: float,
+    spawn_z: float,
+) -> list[NPC]:
+    """Instantiate NPC models from blueprints, placed near spawn.
+
+    Returns list of NPC instances with float x/z coords near (spawn_x, spawn_z).
+    """
+    npcs: list[NPC] = []
+    for i, bp in enumerate(blueprints):
+        ox, oz = rng.uniform(-8, 8), rng.uniform(-8, 8)
+        npcs.append(NPC(id=f"n{i + 1}", name=bp["name"], role=bp["role"],
+                        x=spawn_x + ox, z=spawn_z + oz,
+                        persona=bp["persona"], greeting=bp["greeting"]))
+    return npcs
+
+
+def build_entities(
+    blueprints: list[dict],
+    rng: random.Random,
+    seed: int,
+    terrain: TerrainSpec,
+    spawn_x: float,
+    spawn_z: float,
+) -> list[Entity]:
+    """Instantiate Entity models from blueprints, placed near spawn.
+
+    Returns list of Entity instances with float x/z coords near (spawn_x, spawn_z).
+    """
+    entities: list[Entity] = []
+    for j, bp in enumerate(blueprints):
+        ox, oz = rng.uniform(-10, 10), rng.uniform(-10, 10)
+        entities.append(Entity(id=f"e{j + 1}", kind=bp.get("kind", "terminal"),
+                               x=spawn_x + ox, z=spawn_z + oz,
+                               label=bp.get("label", "Object")))
+    return entities
