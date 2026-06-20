@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api.health import router as health_router
+from .api.worlds import router as worlds_router
 from .mcp_server.server import mcp
 
 # Build the MCP ASGI app once. This lazily creates the session manager, which
@@ -52,3 +53,4 @@ app.add_middleware(
 app.mount("/mcp", mcp_app)
 
 app.include_router(health_router)
+app.include_router(worlds_router)
