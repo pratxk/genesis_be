@@ -64,15 +64,23 @@ class Objective(BaseModel):
 class Entity(BaseModel):
     """A non-NPC interactive object placed in the world."""
 
+    id: str
+    kind: str
     x: float
     z: float
+    label: str
 
 
 class NPC(BaseModel):
     """A named character the player can interact with."""
 
+    id: str
+    name: str
+    role: str
     x: float
     z: float
+    persona: str
+    greeting: str
 
 
 class Assets(BaseModel):
