@@ -9,62 +9,70 @@ from pydantic import BaseModel, Field
 
 
 class Palette(BaseModel):
-    """Colour palette controlling the visual appearance of a world's tileset.
+    """Colour palette controlling the visual appearance of a biome world.
 
     All values are CSS-style hex colour strings (e.g. ``"#1b2733"``).
     """
 
-    floor: str
-    wall: str
+    grass: str
+    terrain: str
+    rock: str
+    water: str
+    sky: str
     accent: str
     player: str
-    objective: str
     npc: str
-    entity: str
+    objective: str
 
 
-class Grid(BaseModel):
-    """Tile dimensions of a generated world grid."""
+class TerrainSpec(BaseModel):
+    """Parameters driving procedural terrain generation for a biome world."""
 
-    width: int
-    height: int
+    size: int
+    hilliness: float
+    water_level: float | None
+    seed: int
+
+
+class Placement(BaseModel):
+    """A 3-D scene object placed at continuous coordinates in the world."""
+
+    id: str
+    kind: str
+    x: float
+    z: float
+    scale: float
+    rot_y: float
+    collide: bool
 
 
 class Pos(BaseModel):
-    """A 2-D tile position."""
+    """A 2-D continuous position in world-space coordinates."""
 
-    x: int
-    y: int
+    x: float
+    z: float
 
 
 class Objective(BaseModel):
     """The goal position a player must reach to complete the world."""
 
-    x: int
-    y: int
+    x: float
+    z: float
     label: str
 
 
 class Entity(BaseModel):
-    """A non-NPC interactive object placed on the map."""
+    """A non-NPC interactive object placed in the world."""
 
-    id: str
-    kind: str
-    x: int
-    y: int
-    label: str
+    x: float
+    z: float
 
 
 class NPC(BaseModel):
     """A named character the player can interact with."""
 
-    id: str
-    name: str
-    role: str
-    x: int
-    y: int
-    persona: str
-    greeting: str
+    x: float
+    z: float
 
 
 class Assets(BaseModel):
@@ -93,7 +101,7 @@ class GenReport(BaseModel):
 
 
 class World(BaseModel):
-    """Complete, serialisable world produced by the generation pipeline."""
+    """Complete, serialisable biome world produced by the generation pipeline."""
 
     id: str
     theme: str
@@ -101,12 +109,13 @@ class World(BaseModel):
     title: str
     mood: str
     palette: Palette
-    grid: Grid
-    tiles: list[list[int]]
+    biome: str
+    terrain: TerrainSpec
+    placements: list[Placement] = Field(default_factory=list)
     spawn: Pos
     objective: Objective
-    entities: list[Entity] = Field(default_factory=list)
     npcs: list[NPC] = Field(default_factory=list)
+    entities: list[Entity] = Field(default_factory=list)
     report: GenReport
     assets: Assets | None = None
 
