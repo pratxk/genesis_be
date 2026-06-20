@@ -15,6 +15,7 @@ import uuid
 
 from app.agent.director import direct
 from app.agent.placement import carve_corridor, pick_floor_tiles, stable_seed
+from app.gen.art import build_assets
 from app.gen.layout import generate_tilemap, is_reachable
 from app.schemas.world import Entity, GenReport, NPC, Objective, Pos, World
 
@@ -70,6 +71,10 @@ def generate_world(theme: str, seed: int | None) -> World:
         carve_corridor(tiles, spawn_xy, obj_xy)
         reachable = is_reachable(tiles, spawn_xy, obj_xy)
 
+    # Build deterministic art assets — palette floor colour used as hint
+    palette_hint = spec.palette.floor
+    assets = build_assets(theme, spec.mood, palette_hint, seed)
+
     return World(
         id=world_id,
         theme=theme,
@@ -84,6 +89,7 @@ def generate_world(theme: str, seed: int | None) -> World:
         entities=entities,
         npcs=npcs,
         report=GenReport(model=spec.model, tokens=spec.tokens, ms=ms, reachable=reachable),
+        assets=assets,
     )
 
 

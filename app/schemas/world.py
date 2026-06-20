@@ -67,6 +67,22 @@ class NPC(BaseModel):
     greeting: str
 
 
+class Assets(BaseModel):
+    """AI-generated art manifest produced by the Pollinations image service.
+
+    All URL fields are deterministic for a given (theme, seed) and reference
+    ready-to-use images.  The ``assets`` field on :class:`World` is optional
+    so that older worlds and art-disabled deployments degrade gracefully.
+    """
+
+    style: str
+    floor: str
+    wall: str
+    player: str
+    npc: str
+    background: str
+
+
 class GenReport(BaseModel):
     """Generation metadata attached to each world for observability."""
 
@@ -92,6 +108,7 @@ class World(BaseModel):
     entities: list[Entity] = Field(default_factory=list)
     npcs: list[NPC] = Field(default_factory=list)
     report: GenReport
+    assets: Assets | None = None
 
 
 class CreateWorldRequest(BaseModel):
