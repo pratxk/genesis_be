@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import random
 
+from app.gen.biome_palettes import BIOMES, get_palette
 from app.schemas.world import Palette
 
 from app.agent.director.palettes import (
@@ -15,7 +16,6 @@ from app.agent.director.palettes import (
     NPC_NAMES,
     NPC_ROLES,
     NOUNS,
-    PALETTE_THEMES,
 )
 from app.agent.director.spec import DirectorSpec
 
@@ -23,11 +23,11 @@ from app.agent.director.spec import DirectorSpec
 def build_fallback(theme: str, rng: random.Random) -> DirectorSpec:
     """Build a deterministic :class:`DirectorSpec` without calling an LLM.
 
-    The *theme* argument is accepted for API symmetry but not used directly;
-    all content is derived from the seeded *rng*.
+    The biome is chosen deterministically: the RNG picks from BIOMES, ensuring
+    the same (theme, seed) pair always yields the same biome.
 
     Args:
-        theme: World theme string (unused; present for signature parity).
+        theme: World theme string (used for initial context; biome from rng).
         rng:   Seeded :class:`random.Random` for reproducible output.
 
     Returns:
@@ -38,7 +38,11 @@ def build_fallback(theme: str, rng: random.Random) -> DirectorSpec:
 
     title = f"The {adj.title()} {noun.title()}"
     mood = ", ".join(rng.sample(MOODS, 3))
-    palette = Palette(**rng.choice(PALETTE_THEMES))
+
+    biome = BIOMES[rng.randint(0, len(BIOMES) - 1)]
+    palette_dict = get_palette(biome)
+    palette = Palette(**palette_dict)
+
     objective_label = f"Reach the {noun} core"
 
     npcs = _build_npc_blueprints(noun, rng)
@@ -47,6 +51,7 @@ def build_fallback(theme: str, rng: random.Random) -> DirectorSpec:
     return DirectorSpec(
         title=title,
         mood=mood,
+        biome=biome,
         palette=palette,
         objective_label=objective_label,
         npc_blueprints=npcs,

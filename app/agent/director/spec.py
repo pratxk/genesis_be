@@ -13,6 +13,7 @@ class DirectorSpec:
     Args:
         title:             Human-readable world title.
         mood:              Comma-separated mood adjectives (2-3 words).
+        biome:             Biome name (one of the keys in BIOME_PALETTES).
         palette:           Colour palette for the world's tileset.
         objective_label:   Short description of what the player must reach.
         npc_blueprints:    List of NPC attribute dicts (name/role/persona/greeting).
@@ -23,6 +24,7 @@ class DirectorSpec:
 
     title: str
     mood: str
+    biome: str
     palette: Palette
     objective_label: str
     npc_blueprints: list[dict] = field(default_factory=list)

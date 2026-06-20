@@ -19,7 +19,8 @@ from app.agent.director.spec import DirectorSpec
 _PROMPT_TEMPLATE = (
     'Generate a JSON world spec for theme: "{theme}". '
     "Return ONLY JSON with keys: title (str), mood (str, 2-3 adjectives), "
-    "palette (obj with floor/wall/accent/player/objective/npc/entity as hex colors), "
+    "biome (one of: forest/meadow/town/ruins/islands/caves/desert), "
+    "palette (obj with grass/terrain/rock/water/sky/accent/player/npc/objective as hex colors), "
     "objective_label (str), npc_blueprints (array of 2-3 objs with name/role/persona/greeting), "
     "entity_blueprints (array of 1-2 objs with kind/label)."
 )
@@ -65,9 +66,11 @@ def call_llm(
     data = _parse_json(raw)
 
     palette = Palette(**data["palette"])
+    biome = data.get("biome", "forest")
     return DirectorSpec(
         title=data["title"],
         mood=data["mood"],
+        biome=biome,
         palette=palette,
         objective_label=data["objective_label"],
         npc_blueprints=data.get("npc_blueprints", []),
