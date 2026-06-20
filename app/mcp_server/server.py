@@ -6,13 +6,10 @@ IDEs, etc.).
 """
 from __future__ import annotations
 
-import random
-
 from mcp.server.fastmcp import FastMCP
 
 from app.agent.worldgen import generate_world
 from app.gen.art import build_assets
-from app.gen.layout import generate_tilemap, is_reachable
 
 mcp = FastMCP("genesis", streamable_http_path="/")
 
@@ -63,24 +60,3 @@ def generate_art(
         Serialised :class:`~app.schemas.world.Assets` as a plain dict.
     """
     return build_assets(theme, mood, palette, seed).model_dump()
-
-
-@mcp.tool()
-def generate_layout(width: int, height: int, seed: int = 0) -> dict:
-    """Generate a procedural tilemap layout and return it as a dict.
-
-    Args:
-        width:  Grid width in tiles.
-        height: Grid height in tiles.
-        seed:   Integer seed for deterministic output (default 0).
-
-    Returns:
-        Dict with keys ``tiles``, ``spawn``, and ``objective``.
-    """
-    rng = random.Random(seed)
-    tiles, spawn, objective = generate_tilemap(width, height, rng)
-    return {
-        "tiles": tiles,
-        "spawn": {"x": spawn[0], "y": spawn[1]},
-        "objective": {"x": objective[0], "y": objective[1]},
-    }

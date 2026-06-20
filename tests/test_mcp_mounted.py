@@ -44,15 +44,13 @@ def test_mcp_initialize_handshake_reaches_server_at_slash_mcp():
 
 
 def test_mcp_world_tools_registered(monkeypatch):
-    """Check that both world tools are registered and callable."""
+    """Check that world tools are registered and callable."""
     monkeypatch.setattr("app.agent.director.get_settings", lambda: _NoKeys())
     # Check the callables exist
     assert callable(server.generate_world_spec)
-    assert callable(server.generate_layout)
     # Smoke test: generate_world_spec returns a valid world dict
     result = server.generate_world_spec("test theme", 999)
     assert result["report"]["reachable"] is True
-    assert "tiles" in result and "spawn" in result
 
 
 class _NoKeys:
