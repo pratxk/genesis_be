@@ -21,6 +21,9 @@ deterministic OK
 - CREATED: `app/gen/scatter.py` (154 lines) — BIOME_TERRAIN dict, scatter_placements(), build_terrain_spec()
 - MODIFIED: `app/agent/worldgen.py` (174 lines) — full v2 biome assembly replacing tile-based approach
 
+## Refactor Fix (180-line limit)
+Fix: extracted _build_npcs/_build_entities to scatter.py. Line counts: worldgen.py=108 scatter.py=178.
+
 ## Key Implementation Notes
 - scatter.py: 7 biome profiles with per-kind counts, collider flags, scale ranges; water-level filtering via height_at()
 - worldgen.py: removed all layout/tile imports; kept stable_seed + _stable_seed alias; _find_open_pos uses 20-attempt jitter loop; NPCs/entities placed near spawn with rng offsets
